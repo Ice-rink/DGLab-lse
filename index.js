@@ -96,28 +96,35 @@ mc.listen("onServerStarted", () => {
 })
 
 // WS绑定
-wss.on('connection', (ws) => {
-    let clientId, xuid, wsData, tellMsg = null;
+wss.on('connection', (ws, req) => {
+    logger.info("收到WS连接请求")
+    let clientId = "",
+        xuid = null,
+        wsData = {},
+        tellMsg = () => { };
 
-    // ws.send(JSON.stringify({
-    //     type: 'bind',
-    //     clientId: "",
-    //     targetId: "",
-    //     message: "targetId"
-    // }));
+    ws.send(JSON.stringify({
+        type: 'bind',
+        clientId: "",
+        targetId: "",
+        message: "targetId"
+    }));
 
     ws.on('message', (data) => {
         try {
             const msg = JSON.parse(data.toString());
-            logger.warn(`DGLab-${xuid}: `, msg);
 
             // 处理 bind 响应
             if (msg.type === 'bind' && msg.message === 'DGLAB') {
-
                 clientId = msg.clientId;
-                xuid = Number(clientId.slice(config.clientIdAhead.length));
-                wsData = WSDataMap.get(xuid) ?? {};
-                tellMsg = wsData.tellMsg ?? (() => { });
+                xuid = String(clientId.slice(config.clientIdAhead.length));
+                wsData = WSDataMap.get(xuid);
+                tellMsg = wsData?.tellMsg ?? ((...data) => mc.getPlayer(xuid.toString())?.tell(data.join()));
+
+                if (WSDataMap?.ws) {
+                    tellMsg("拒绝连接，链接已存在");
+                    return ws.close();
+                }
 
                 ws.send(JSON.stringify({
                     type: 'bind',
@@ -130,7 +137,7 @@ wss.on('connection', (ws) => {
                 WSDataMap.set(xuid, {
                     ws,
                     appClientId: msg.clientId,
-                    ...WSDataMap.get(xuid)
+                    ...WSDataMap.get(xuid) ?? {}
                 });
 
                 tellMsg("DGLab连接成功！");
@@ -152,6 +159,7 @@ wss.on('connection', (ws) => {
     });
 
     ws.on('close', () => {
+        if (!xuid) return;
         tellMsg("你已断开与DGLab的连接！");
         logger.warn(`${data.xuid2name(xuid.toString())}(${xuid}) 断开WS连接`);
         delWSPlayer(xuid);
@@ -163,16 +171,15 @@ wss.on('connection', (ws) => {
 
 // 玩家受伤
 mc.listen("onMobHurt", (player, _source, damage, cause) => {
-    if (!(player.isPlayer()
-        && WSDataMap.has(player.xuid)
-        && damage > 0
-    )) return;
+    if (!(player.isPlayer() && damage > 0)) return;
+    player = player.toPlayer();
+    if (!WSDataMap.has(player.xuid)) return;
 
     const waveform = config.damageData.waveform[cause] || "default";
     let intensity = (damage / player.maxHealth) * 200 * config.damageData.multiplier[cause];
     intensity = Math.max(1, Math.min(config.maxIntensity, Math.round(intensity)));
 
-    logger.info(`${player.name} 受到 ${config.damageData.i18nStr[cause]} 伤害: ${damage}HP → ${waveform} @ ${intensity}%`);
+    // logger.info(`${player.name} 受到 ${config.damageData.i18nStr[cause]} 伤害: ${damage}HP → ${waveform} @ ${intensity}%`);
 
     sendEffect(player.xuid, waveform, intensity)
 })
@@ -205,8 +212,8 @@ setInterval(() => {
 setInterval(() => {
     mc.getOnlinePlayers().forEach(player => {
         const healthPercent = (player.health / player.maxHealth) * 100;
-        if (!(WSDataMap.has(player.xuid)
-            && WSDataMap.get(player.xuid)?.ws !== undefined
+        if (!(player.isSurvival
+            && WSDataMap.has(player.xuid)
             && healthPercent <= config.heartbeatThreshold
         )) return;
 
@@ -220,6 +227,7 @@ setInterval(() => {
 // === function === //
 // 发送波形效果
 function sendEffect(xuid, waveId, intensity, channel = 'A') {
+    // logger.info([xuid, waveId, intensity, channel].join(" "))
     if (!WSDataMap.has(xuid)) return;
 
     const wsData = WSDataMap.get(xuid);
@@ -232,7 +240,7 @@ function sendEffect(xuid, waveId, intensity, channel = 'A') {
         sendWSPack(wsData, "clear-2");
 
         // 获取波形
-        const waveform = config.waveformPool[waveId];
+        const waveform = config.waveformPool[waveId] ?? config.waveformPool["default"];
         const chunkSize = 100;
 
         // 灌入A通道
@@ -301,10 +309,12 @@ function sendPulsePack(wsData, channel, chunk) {
 function addWSPlayer(xuid, tellMsg = () => { }) {
     if (!xuid || WSDataMap.has(xuid)) return;
 
+    // logger.info(typeof xuid);
+
     const clientId = config.clientIdAhead + xuid;
 
     WSDataMap.set(xuid, { tellMsg, clientId });
-    tellMsg(`服务已启动！请通过 'ws://${config.outHost}/${clientId}' 连接`)
+    tellMsg(`请通过 'ws://${config.outHost}/${clientId}' 连接`);
 }
 
 // 删除玩家
