@@ -27,7 +27,7 @@ export const config = {
             "0a0a0a0a64646464",
             "0a0a0a0a00000000"
         ],
-        "breath": [ // Breath - 缓慢起伏
+        breath: [ // Breath - 缓慢起伏
             "0a0a0a0a00000000",
             "0a0a0a0a00050a14",
             "0a0a0a0a14191e28",
