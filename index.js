@@ -29,12 +29,18 @@ mc.listen("onServerStarted", () => {
     cmd.mandatory("action", ParamType.Enum, "pack", 1);
 
     cmd.overload(["connect"]);
-    cmd.overload(["pack", "data"]);
-    cmd.overload(["hurt", "number", "num"]);
-    cmd.overload(["send", "wave", "number"]);
+    if (config.debugCmd) {
+        cmd.overload(["pack", "data"]);
+        cmd.overload(["hurt", "number", "num"]);
+        cmd.overload(["send", "wave", "number"]);
+    }
+
 
     cmd.setCallback(async (_cmd, ori, out, res) => {
-        const xuid = ori?.player?.xuid ?? 10086;
+        const xuid = String(ori?.player?.xuid ?? 10086);
+        if (!(xuid === 10086 && config.debugCmd))
+            return out.success("未开启调试模式，你不能模拟一个连接！")
+
         switch (res.action) {
             case "on":
                 addWSPlayer(xuid, (...data) => out.success(data.join()));

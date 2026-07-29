@@ -7,6 +7,8 @@ export const config = {
     syncChannels: true, // A/B 通道同步
     maxIntensity: 500, // 最大强度
 
+    debugCmd: false, // 调试命令
+
     // 波形池
     waveformPool: {
         beat: [ // Beat - 连击
