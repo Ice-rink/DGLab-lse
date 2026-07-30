@@ -38,8 +38,6 @@ mc.listen("onServerStarted", () => {
 
     cmd.setCallback(async (_cmd, ori, out, res) => {
         const xuid = String(ori?.player?.xuid ?? 10086);
-        if (!(xuid === "10086" && config.debugCmd))
-            return out.success("未开启调试模式，你不能模拟一个连接！")
 
         switch (res.action) {
             case "on":
